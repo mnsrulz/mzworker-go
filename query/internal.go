@@ -24,6 +24,11 @@ func NewInternalQueryExecutor(symbol, dataDir string) *InternalQueryExecutor {
 }
 
 func (e *InternalQueryExecutor) BuildBaseQueryCte() string {
+	optionSymbol := e.symbol
+	if e.symbol == "SPX" {
+		optionSymbol = "SPXW"
+	}
+
 	return fmt.Sprintf(`expirations AS (
     SELECT expiration, isWeekly as is_weekly, isMonthly as is_monthly
     FROM '%s/options-expirations-summary.json'
@@ -42,7 +47,7 @@ func (e *InternalQueryExecutor) BuildBaseQueryCte() string {
     SELECT *,
     DATE_DIFF('day', dt, expiration) AS dte
     FROM '%s/symbol=%s/*.parquet'
-    WHERE open_interest > 0 OR bid > 0 OR ask > 0 OR volume > 0
+    WHERE (open_interest > 0 OR bid > 0 OR ask > 0 OR volume > 0) AND option_symbol='%s'
 ), weekly_expiries AS (
     SELECT expiration FROM expirations WHERE is_weekly = 1
 ), base AS (
@@ -127,7 +132,7 @@ func (e *InternalQueryExecutor) BuildBaseQueryCte() string {
         ELSE '90D+'
     END AS expiry_bucket
     FROM ranked
-)`, e.staticDir, e.ohlcDir, e.symbol, e.optionsDir, e.symbol)
+)`, e.staticDir, e.ohlcDir, e.symbol, e.optionsDir, e.symbol, optionSymbol)
 }
 
 func (e *InternalQueryExecutor) BuildFullQuery(handlerSQL string, limit int32) string {

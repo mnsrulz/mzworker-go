@@ -132,7 +132,11 @@ func (h *VolatilityHandler) buildSQL(req *VolatilityQuery) string {
 				underlying_close_price AS close,
 				expiration_date AS expiry,
 				strike_price,
-				round((bid_price + ask_price) / 2, 2) AS mid_price,
+				--round((bid_price + ask_price) / 2, 2) AS mid_price,
+				COALESCE(
+					NULLIF(round((bid_price + ask_price) / 2, 2), 0),
+					round(theoretical_price, 2)
+				) AS mid_price,
 				implied_volatility AS iv,
 				underlying_iv30 AS iv30,
 				underlying_iv30_percentile AS iv_percentile
