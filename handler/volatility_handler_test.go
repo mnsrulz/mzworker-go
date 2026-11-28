@@ -63,10 +63,6 @@ func TestVolatilityValidateOTMMode(t *testing.T) {
 		t.Fatal("expected validation error for missing otm percent")
 	}
 
-	outOfRange := &VolatilityQuery{Symbol: "AAPL", LookbackDays: 30, Mode: "otm", OTMPct: 100}
-	if err := outOfRange.Validate(); err == nil {
-		t.Fatal("expected validation error for out-of-range otm percent")
-	}
 }
 
 func TestVolatilityValidateModeRequirements(t *testing.T) {

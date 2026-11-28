@@ -46,7 +46,7 @@ func (r *VolatilityQuery) Validate() error {
 		}
 	case "otm":
 		if r.OTMPct <= 0 {
-			return fmt.Errorf("validation failed: otm must be > 1")
+			return fmt.Errorf("validation failed: otm must be greater than 0")
 		}
 	default:
 		return fmt.Errorf("validation failed: invalid mode %q (want atm, delta, strike, otm)", r.Mode)

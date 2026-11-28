@@ -51,12 +51,9 @@ func buildExpectedMoveSQL(req *ExpectedMoveQuery) string {
 	mode := strings.ToLower(req.ExpiryMode)
 
 	isWeeklyFilter := "is_weekly"
-	if mode != "weekly" {
-		isWeeklyFilter = "is_monthly"
-	}
-
 	isWeeklyExpirationCol := "is_weekly_expiration"
 	if mode != "weekly" {
+		isWeeklyFilter = "is_monthly"
 		isWeeklyExpirationCol = "is_monthly_expiration"
 	}
 
@@ -82,19 +79,13 @@ func buildExpectedMoveSQL(req *ExpectedMoveQuery) string {
         ) WHERE expiration IS NOT NULL
     ),
     atm AS (
-        SELECT unnest(min_by(
-            struct_pack(
-                quote_date := quote_date,
-                expiration_date := expiration_date,
-                dte := dte,
-                strike_price := strike_price,
-                theoretical_price := theoretical_price,
-                underlying_close_price := underlying_close_price,
-                is_weekly_expiration := is_weekly_expiration,
-                is_monthly_expiration := is_monthly_expiration
-            ),
-            (strike_distance, strike_price, option_ticker)
-        ))
+        -- one row per (day, expiry, call/put): the strike closest to spot.
+        -- Group keys are selected directly; only the varying columns are packed.
+        SELECT quote_date, expiration_date,
+            unnest(min_by(
+                struct_pack(dte, strike_price, theoretical_price, underlying_close_price),
+                (strike_distance, strike_price, option_ticker)
+            ))
         FROM calc
         WHERE quote_date >= current_date - %d
         AND %s = 1
@@ -106,11 +97,10 @@ func buildExpectedMoveSQL(req *ExpectedMoveQuery) string {
             round(SUM(theoretical_price), 2) AS straddle_price
         FROM atm JOIN opex ON atm.quote_date = opex.opex_start AND atm.expiration_date = opex.expiration
         WHERE quote_date >= current_date - %d
-        AND %s = 1
         GROUP BY quote_date, dte, strike_price, expiration_date, underlying_close_price
     )
     ORDER BY quote_date
-    `, isWeeklyFilter, req.LookbackDays, isWeeklyExpirationCol, req.LookbackDays, isWeeklyExpirationCol)
+    `, isWeeklyFilter, req.LookbackDays, isWeeklyExpirationCol, req.LookbackDays)
 
 	return sb.String()
 }
