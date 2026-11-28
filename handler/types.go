@@ -23,6 +23,7 @@ type VolatilityQuery struct {
 	Mode         string `json:"mode"`
 	Delta        int    `json:"delta"`
 	Strike       int    `json:"strike"`
+	OTMPct       int    `json:"otmPct"`
 	ExpiryMode   string `json:"expiryMode"`
 	DTE          int    `json:"dte"`
 	Expiration   string `json:"expiration"`

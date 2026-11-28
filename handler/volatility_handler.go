@@ -23,6 +23,7 @@ var VolatilityQuerySchema = z.Struct(z.Shape{
 	"Mode":         z.String().Required(),
 	"Delta":        z.Int().Optional(),
 	"Strike":       z.Int().Optional(),
+	"OTMPct":       z.Int().Optional(),
 	"ExpiryMode":   z.String().Optional(),
 	"DTE":          z.Int().Optional(),
 	"Expiration":   z.String().Optional(),
@@ -32,6 +33,35 @@ func (r *VolatilityQuery) Validate() error {
 	if errs := VolatilityQuerySchema.Validate(r); errs != nil {
 		return fmt.Errorf("validation failed: %s", z.Issues.Prettify(errs))
 	}
+
+	switch strings.ToLower(r.Mode) {
+	case "atm":
+	case "delta":
+		if r.Delta == 0 {
+			return fmt.Errorf("validation failed: delta is required for delta mode")
+		}
+	case "strike":
+		if r.Strike == 0 {
+			return fmt.Errorf("validation failed: strike is required for strike mode")
+		}
+	case "otm":
+		if r.OTMPct <= 0 {
+			return fmt.Errorf("validation failed: otm must be > 1")
+		}
+	default:
+		return fmt.Errorf("validation failed: invalid mode %q (want atm, delta, strike, otm)", r.Mode)
+	}
+
+	switch strings.ToLower(r.ExpiryMode) {
+	case "", "rolling":
+	case "fixed":
+		if r.Expiration == "" {
+			return fmt.Errorf("validation failed: expiration is required for fixed expiry mode")
+		}
+	default:
+		return fmt.Errorf("validation failed: invalid expiry-mode %q (want rolling, fixed)", r.ExpiryMode)
+	}
+
 	return nil
 }
 
@@ -72,9 +102,13 @@ func (h *VolatilityHandler) buildSQL(req *VolatilityQuery) string {
 		fmt.Fprintf(&whereClause, " AND expiration_date = '%s'", req.Expiration)
 	}
 
-	if mode == "strike" {
+	switch mode {
+	case "strike":
 		fmt.Fprintf(&whereClause, " AND strike_price = %d", req.Strike)
-	} else {
+	case "otm":
+		useQualifyClause = true
+		partitionOrderColumn = ", otm_diff"
+	default: // atm, delta
 		useQualifyClause = true
 		if mode == "atm" {
 			partitionOrderColumn = ", price_strike_diff"
@@ -105,7 +139,13 @@ func (h *VolatilityHandler) buildSQL(req *VolatilityQuery) string {
 			FROM (
 				SELECT *,
 					abs(strike_price - underlying_close_price) AS price_strike_diff,
-					abs(abs(delta) - %g) AS delta_diff
+					abs(abs(delta) - %g) AS delta_diff,
+					abs(
+						CASE WHEN option_type = 'C'
+							THEN (strike_price - underlying_close_price) / underlying_close_price * 100
+							ELSE (underlying_close_price - strike_price) / underlying_close_price * 100
+						END - %d
+					) AS otm_diff
 				FROM base
 			) enriched
 			%s
@@ -129,5 +169,5 @@ func (h *VolatilityHandler) buildSQL(req *VolatilityQuery) string {
 		expiry
 	FROM pivoted
 	ORDER BY dt
-	`, delta, whereClause.String(), qualifyClause)
+	`, delta, req.OTMPct, whereClause.String(), qualifyClause)
 }

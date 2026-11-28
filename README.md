@@ -30,6 +30,7 @@ echo "SELECT 42 AS answer" | mzworker-go query -s AAPL --data-dir /path/to/ODATA
 mzworker-go ohlc          -s AAPL --data-dir /path/to/ODATA --lookback 30
 mzworker-go options-stat  -s AAPL --data-dir /path/to/ODATA --lookback 30
 mzworker-go volatility    -s AAPL --data-dir /path/to/ODATA --mode atm
+mzworker-go volatility    -s AAPL --data-dir /path/to/ODATA --mode otm --otm 10
 mzworker-go expected-move -s AAPL --data-dir /path/to/ODATA --expiry-mode weekly
 
 # AMQP daemon mode (requires env vars below)
